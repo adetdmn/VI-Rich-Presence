@@ -1,0 +1,12 @@
+{
+  "client_id": "1580394665830776874",
+  "presence_name": "Grand Theft Auto VI",
+  "show_console_profile": false,
+  "discord_image_url": "https://cdn.discordapp.com/app-icons/1580394665830776874/b41eb02dfb374badb2262f51ffe0a9a9.png?size=256",
+  "discord_asset_key": "",
+  "discord_asset_text": "Grand Theft Auto VI",
+  "github_releases_url": "https://github.com/adetdmn/VI-Rich-Presence/releases/latest",
+  "vodka_directory": "",
+  "launcher_log": "",
+  "poll_interval_seconds": 3
+}
