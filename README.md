@@ -18,7 +18,7 @@ Discord's activity card provides two custom text rows (`details` and `state`). I
 ### Run the prebuilt app
 
 1. Install and start the Discord desktop app.
-2. Download `GTA-VI-Vodka-Rich-Presence.exe` from the release's `Ejecutable` folder or archive.
+2. Download `Rich-Presence.exe` from the release's `Ejecutable` folder or archive.
 3. Double-click the EXE. Start the game through VODKA; the monitor will detect the game process automatically.
 4. Choose **English** or **Español (España)** from the selector. The choice is saved for the next launch.
 
@@ -30,7 +30,7 @@ Requirements: Windows 10/11 and Python 3.10 or newer. Discord desktop must be ru
 
 1. Download and extract the `CodigoSource` folder.
 2. Double-click `RUN.bat`. It creates a local `.venv`, installs the packages from `requirements.txt`, and starts the app.
-3. To build a single-file EXE, double-click `BUILD-EXE.bat`. PyInstaller writes `dist\GTA-VI-Vodka-Rich-Presence.exe`.
+3. To build a single-file EXE, double-click `BUILD-EXE.bat`. PyInstaller writes `dist\Rich-Presence.exe`.
 
 The source build and the portable EXE use the same AppData settings location. The default Discord application ID and artwork URL are in `config.example.json`; do not put private credentials in a public source release.
 
@@ -50,7 +50,7 @@ La tarjeta de actividad de Discord ofrece dos líneas de texto personalizadas (`
 ### Ejecutar la aplicación ya compilada
 
 1. Instala y abre la aplicación de escritorio de Discord.
-2. Descarga `GTA-VI-Vodka-Rich-Presence.exe` de la carpeta o el archivo `Ejecutable` de la release.
+2. Descarga `Rich-Presence.exe` de la carpeta o el archivo `Ejecutable` de la release.
 3. Abre el EXE con doble clic. Inicia el juego desde VODKA; el monitor detectará automáticamente el proceso del juego.
 4. Elige **English** o **Español (España)** en el selector. La selección se guarda para la próxima vez.
 
@@ -62,6 +62,6 @@ Requisitos: Windows 10/11 y Python 3.10 o posterior. Discord de escritorio debe 
 
 1. Descarga y extrae la carpeta `CodigoSource`.
 2. Haz doble clic en `RUN.bat`. Crea un entorno local `.venv`, instala los paquetes de `requirements.txt` e inicia el programa.
-3. Para compilar un EXE de un solo archivo, haz doble clic en `BUILD-EXE.bat`. PyInstaller genera `dist\GTA-VI-Vodka-Rich-Presence.exe`.
+3. Para compilar un EXE de un solo archivo, haz doble clic en `BUILD-EXE.bat`. PyInstaller genera `dist\Rich-Presence.exe`.
 
 La compilación desde el código fuente y el EXE portable usan la misma carpeta de configuración en AppData. El identificador de Discord y la URL de imagen por defecto están en `config.example.json`; no incluyas credenciales privadas en una release pública.

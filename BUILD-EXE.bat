@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 set "PYTHON=%~dp0.venv\Scripts\python.exe"
-set "APPNAME=GTA-VI-Vodka-Rich-Presence"
+set "APPNAME=Rich-Presence"
 set "OUTDIR=%~dp0dist"
 
 if not exist "%PYTHON%" (
