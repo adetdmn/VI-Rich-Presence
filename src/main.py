@@ -9,6 +9,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from discord_presence import DiscordPresenceClient
+from i18n import DEFAULT_LANGUAGE, normalize_language
 from vodka_detector import VodkaDetector
 from window import MainWindow, PresenceWorker
 
@@ -70,6 +71,7 @@ def load_config() -> dict:
                 user_config = defaults.copy()
 
         config = {**defaults, **user_config}
+        config["language"] = normalize_language(config.get("language", DEFAULT_LANGUAGE))
         if migrating_legacy_config:
             config["client_id"] = defaults.get("client_id", config.get("client_id", ""))
             config["github_releases_url"] = defaults.get(
@@ -95,7 +97,9 @@ def main() -> int:
 
     app_icon = QIcon(str(RESOURCE_DIR / "assets" / "powersquad.ico"))
     app.setWindowIcon(app_icon)
-    window = MainWindow(RESOURCE_DIR / "assets" / "powersquad-logo.png", config)
+    window = MainWindow(
+        RESOURCE_DIR / "assets" / "powersquad-logo.png", config, _write_config
+    )
     window.setWindowIcon(app_icon)
     detector = VodkaDetector(
         configured_root=config.get("vodka_directory", ""),

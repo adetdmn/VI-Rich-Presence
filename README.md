@@ -1,51 +1,67 @@
-# GTA VI Vodka Rich Presence v1.0
+# Vodka Rich Presence v1.1.0
 
-Windows companion app for VODKA. It watches the running vodka.exe game runtime and publishes Discord Rich Presence with the character activity, wanted stars, and pursuit time.
+Windows companion app that monitors a running VODKA game session and shows selected game information as Discord Rich Presence. The interface supports English and Spanish (Spain); English is selected by default.
 
-## Presence
+## English
 
-- Discord application name: Grand Theft Auto VI
-- Presence detail: `En juego` or `Juego en pausa`, based on a state value read from Game Master
-- Presence state: six filled/empty wanted-star symbols
-- Discord's native elapsed timer uses the VODKA game-process start time and stays stable across presence updates
-- The wanted row shows an approximate pursuit duration beside the stars (`~1 min`, `~2 min`); it resets when wanted returns to zero and continues through the police search phase
-- Vodka's live `launcher.log` supplies the rendered FPS; the active `frame_generation` value in the game's `settings.ini` supplies the FG multiplier, so the preview and Discord show a calculated output estimate such as `30 FPS (90 FG)`
-- Large Discord artwork from a public image URL or a Developer Portal asset
-- The `Download on GitHub` button opens the latest release page
+### What the program does
 
-Discord's activity card provides two customizable text rows below the application name (`details` and `state`); the Discord elapsed timestamp is separate. Therefore the Discord card can show character activity and stars, with pursuit duration supplied by Discord, but it cannot show version/FPS as a third custom row at the same time. The local preview shows the requested expanded layout.
+- Detects the running VODKA game process and reads the installed VODKA version.
+- Shows whether the game is playing or paused, the wanted level as six stars, and an approximate wanted timer.
+- Reads frame rate from VODKA's launcher log and estimates generated FPS using the configured frame generation multiplier.
+- Publishes the game status, wanted stars, elapsed session time, artwork, and a GitHub release button to Discord.
+- Provides a local preview, connection status, retry control, and script log.
+- Uses read-only process memory access for wanted level and pause state. It does not inject into the game or write to game memory.
 
-The Active indicator turns green when both Vodka and Discord are available. The CMD-style panel reports detection and connection events. Terminate clears this app's Discord presence and closes this companion app; it does not stop Vodka or GTA VI.
+Discord's activity card provides two custom text rows (`details` and `state`). Its elapsed timer and image tooltip are separate. The local preview can therefore show more information than the Discord card. Wanted time begins when the monitor first detects stars; if the monitor starts during an existing pursuit, timing begins at detection. Generated FPS is an estimate based on VODKA's FPS reading and the game's frame generation setting.
 
-## Discord name and artwork
+### Run the prebuilt app
 
-The supplied Discord Application ID is already in config.example.json. Set the application's displayed name to Grand Theft Auto VI in the Developer Portal once.
+1. Install and start the Discord desktop app.
+2. Download `GTA-VI-Vodka-Rich-Presence.exe` from the release's `Ejecutable` folder or archive.
+3. Double-click the EXE. Start the game through VODKA; the monitor will detect the game process automatically.
+4. Choose **English** or **Español (España)** from the selector. The choice is saved for the next launch.
 
-The GTA VI logo is embedded in the EXE for the app window. Discord Rich Presence uses the current application's public Discord CDN icon first, then the configured image URL, the supplied Google Drive image, the previous Discord CDN image, and the public `gta6_app_icon.png` in this GitHub repository. The `Download on GitHub` button is part of the Discord activity. The EXE and app window use the PowerSquad icon.
+The EXE is self-contained. Settings are stored at `%LOCALAPPDATA%\Scripts.d1m0nr\GTA-VI-Rich-Presence\config.json` and remain in place when the EXE is updated. `Retry` reconnects Discord and refreshes the activity. `Terminate` clears this app's Discord activity and closes the companion app without stopping VODKA or the game.
 
-## Local Vodka paths
+### Run and build from source
 
-config.example.json points to:
+Requirements: Windows 10/11 and Python 3.10 or newer. Discord desktop must be running for Rich Presence.
 
-- Vodka folder: leave `vodka_directory` empty for automatic process detection
-- Launcher log: leave `launcher_log` empty to use the current user's AppData log path
+1. Download and extract the `CodigoSource` folder.
+2. Double-click `RUN.bat`. It creates a local `.venv`, installs the packages from `requirements.txt`, and starts the app.
+3. To build a single-file EXE, double-click `BUILD-EXE.bat`. PyInstaller writes `dist\GTA-VI-Vodka-Rich-Presence.exe`.
 
-The detector watches vodka.exe, not vodka-launcher.exe. The launcher is the configurator; its Play action starts the runtime. It reads the product version from the adjacent vodka-launcher.exe and falls back to the top version heading in CHANGELOG.md. These values are read from the installed folder every poll, so a Vodka release update is picked up automatically without changing this app. The console profile comes from the latest Play block's console line in launcher.log. The game's build Series X 1.0.2.1 line is not used as Vodka's version.
+The source build and the portable EXE use the same AppData settings location. The default Discord application ID and artwork URL are in `config.example.json`; do not put private credentials in a public source release.
 
-## Run
+## Español (España)
 
-For the easiest first run from source, install Python 3.10 or newer and double-click RUN.bat. It creates a local .venv, installs the dependencies once, and starts the window. The app creates its editable settings at `%LOCALAPPDATA%\Scripts.d1m0nr\GTA-VI-Rich-Presence\config.json` on first launch, outside the app folder, so the settings survive EXE updates.
+### Qué hace el programa
 
-## Build a portable EXE
+- Detecta el proceso del juego iniciado por VODKA y lee la versión instalada de VODKA.
+- Muestra si el juego está activo o en pausa, el nivel de búsqueda con seis estrellas y un temporizador aproximado.
+- Lee los FPS del registro del launcher de VODKA y estima los FPS generados con el multiplicador de generación de frames configurado.
+- Publica en Discord el estado del juego, las estrellas, el tiempo de sesión, la imagen y un botón para abrir la release de GitHub.
+- Incluye una vista previa, estado de conexión, botón de reintento y registro del script.
+- Lee el nivel de búsqueda y la pausa mediante acceso de solo lectura a la memoria del proceso. No inyecta código ni escribe en la memoria del juego.
 
-Double-click BUILD-EXE.bat. It installs PyInstaller into the local .venv if needed and builds one portable EXE:
+La tarjeta de actividad de Discord ofrece dos líneas de texto personalizadas (`details` y `state`). El contador de sesión y el texto emergente de la imagen son campos separados. Por eso la vista previa local puede mostrar más datos que Discord. El tiempo de búsqueda empieza cuando el monitor detecta estrellas; si abres el monitor con una persecución ya iniciada, el contador empieza al detectarla. Los FPS generados son una estimación basada en los FPS que informa VODKA y en el ajuste de generación de frames del juego.
 
-    dist\GTA-VI-Vodka-Rich-Presence.exe
+### Ejecutar la aplicación ya compilada
 
-The assets and default configuration are embedded in the EXE. The first launch creates the user's configuration in `%LOCALAPPDATA%\Scripts.d1m0nr\GTA-VI-Rich-Presence\config.json`. Existing configuration from the earlier `dist\GTA-VI-Vodka-Rich-Presence\config.example.json` location is migrated on first launch. Rebuilding replaces only the EXE; the AppData configuration remains in place.
+1. Instala y abre la aplicación de escritorio de Discord.
+2. Descarga `GTA-VI-Vodka-Rich-Presence.exe` de la carpeta o el archivo `Ejecutable` de la release.
+3. Abre el EXE con doble clic. Inicia el juego desde VODKA; el monitor detectará automáticamente el proceso del juego.
+4. Elige **English** o **Español (España)** en el selector. La selección se guarda para la próxima vez.
 
-The build is a single-file app and does not need sidecar assets. Keep the EXE intact when moving or sharing it.
+El EXE incluye sus dependencias. La configuración se guarda en `%LOCALAPPDATA%\Scripts.d1m0nr\GTA-VI-Rich-Presence\config.json` y se conserva al actualizar el EXE. `Reintentar` vuelve a conectar Discord y actualiza la actividad. `Terminar` retira la actividad de Discord y cierra este programa, pero deja VODKA y el juego abiertos.
 
-## Limits
+### Ejecutar y compilar desde el código fuente
 
-The app reads wanted level, points, and pause state from the game image hosted inside Vodka using external read-only process memory access. It does not inject the trainer or write to game memory. The pause state uses RVA `0x74F7468`: value `2` was observed in the pause menu and value `0` during gameplay; the map screen has not yet been checked separately. The pursuit timer starts when this app observes wanted level rise above zero; if the app starts after a pursuit is already active, its timer begins at first detection. FPS comes from recent Vodka log entries for the current process session; the FG output is calculated from that FPS and the configured multiplier, so it is an estimate rather than an independent measurement of displayed frames. Character movement/vehicle state still need a reliable data source before they can be reported as live values.
+Requisitos: Windows 10/11 y Python 3.10 o posterior. Discord de escritorio debe estar abierto para publicar Rich Presence.
+
+1. Descarga y extrae la carpeta `CodigoSource`.
+2. Haz doble clic en `RUN.bat`. Crea un entorno local `.venv`, instala los paquetes de `requirements.txt` e inicia el programa.
+3. Para compilar un EXE de un solo archivo, haz doble clic en `BUILD-EXE.bat`. PyInstaller genera `dist\GTA-VI-Vodka-Rich-Presence.exe`.
+
+La compilación desde el código fuente y el EXE portable usan la misma carpeta de configuración en AppData. El identificador de Discord y la URL de imagen por defecto están en `config.example.json`; no incluyas credenciales privadas en una release pública.
