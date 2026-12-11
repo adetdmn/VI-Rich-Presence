@@ -28,7 +28,7 @@ APP_TITLE = "Grand Theft Auto VI"
 class PresenceWorker(QObject):
     log_message = Signal(str)
     presence_state = Signal(bool, str, float)
-    showing_state = Signal(str, str, str, float)
+    showing_state = Signal(str, str, str, float, int, str)
     wanted_state = Signal(int, float)
     finished = Signal()
 
@@ -54,9 +54,13 @@ class PresenceWorker(QObject):
         self.last_profile: str | None = None
         self.last_character_state: str | None = None
         self.last_performance_text: str | None = None
+        self.last_bank_balance: int | None = None
+        self.last_presence_bank_balance: int | None = None
+        self.last_character_name: str | None = None
+        self.last_presence_character_name: str | None = None
         self.last_wanted_level: int | None = None
         self.last_wanted_points: int | None = None
-        self.last_wanted_key: tuple[int | None, int, int] | None = None
+        self.last_wanted_key: int | None = None
         self.pursuit_started_at = 0.0
         self.last_game_read_error: str | None = None
         self.last_error: str | None = None
@@ -85,13 +89,17 @@ class PresenceWorker(QObject):
             self.last_profile = None
             self.last_character_state = None
             self.last_performance_text = None
+            self.last_bank_balance = None
+            self.last_presence_bank_balance = None
+            self.last_character_name = None
+            self.last_presence_character_name = None
             self._reset_wanted_state()
             self.last_game_paused = None
             self.was_active = False
             self.presence_state.emit(
                 False, tr(self.config.get("language"), "vodka_not_detected"), 0.0
             )
-            self.showing_state.emit("", "in_game", "", 0.0)
+            self.showing_state.emit("", "in_game", "", 0.0, -1, "")
             self.wanted_state.emit(-1, 0.0)
             return
 
@@ -106,6 +114,10 @@ class PresenceWorker(QObject):
             self.last_profile = None
             self.last_character_state = None
             self.last_performance_text = None
+            self.last_bank_balance = None
+            self.last_presence_bank_balance = None
+            self.last_character_name = None
+            self.last_presence_character_name = None
             self.game_state_reader.clear_cache(session.pid)
             self._reset_wanted_state()
             self.last_game_paused = None
@@ -126,7 +138,9 @@ class PresenceWorker(QObject):
         performance = self.telemetry_reader.read(session.root, session.started_at)
         performance_text = performance.display_text if performance else ""
         self.showing_state.emit(
-            session.version, character_state_key, performance_text, elapsed_start
+            session.version, character_state_key, performance_text, elapsed_start,
+            self.last_bank_balance if self.last_bank_balance is not None else -1,
+            self.last_character_name or "",
         )
         if not self.presence.configured:
             if not self._logged_missing_id:
@@ -142,20 +156,14 @@ class PresenceWorker(QObject):
             if not self.presence.connected:
                 self.presence.connect()
                 self.log_message.emit(tr(language, "discord_connected"))
-            wanted_key = (
-                self.last_wanted_level,
-                int(self.pursuit_started_at) if self.pursuit_started_at else 0,
-                (
-                    pursuit_minutes(self.pursuit_started_at)
-                    if self.pursuit_started_at
-                    else 0
-                ),
-            )
+            wanted_key = self.last_wanted_level
             if (
                 session.version != self.last_version
                 or console_profile != self.last_profile
                 or character_state != self.last_character_state
                 or performance_text != self.last_performance_text
+                or self.last_bank_balance != self.last_presence_bank_balance
+                or self.last_character_name != self.last_presence_character_name
                 or wanted_key != self.last_wanted_key
             ):
                 image_updated = self.presence.update(
@@ -163,17 +171,18 @@ class PresenceWorker(QObject):
                     self.config,
                     console_profile,
                     wanted_level=self.last_wanted_level,
-                    pursuit_started_at=(
-                        int(self.pursuit_started_at) if self.pursuit_started_at else None
-                    ),
                     session_started_at=int(self.session_started_at),
                     character_state=character_state,
                     performance_text=performance_text,
+                    character_name=self.last_character_name,
+                    bank_balance=self.last_bank_balance,
                 )
                 self.last_version = session.version
                 self.last_profile = console_profile
                 self.last_character_state = character_state
                 self.last_performance_text = performance_text
+                self.last_presence_bank_balance = self.last_bank_balance
+                self.last_presence_character_name = self.last_character_name
                 self.last_wanted_key = wanted_key
                 stars = (
                     tr(language, "stars_count", level=self.last_wanted_level)
@@ -219,6 +228,8 @@ class PresenceWorker(QObject):
         try:
             state = self.game_state_reader.read_game_state(pid)
         except Exception as exc:
+            self.last_bank_balance = None
+            self.last_character_name = None
             error_text = f"{type(exc).__name__}: {exc}"
             if error_text != self.last_game_read_error:
                 self.log_message.emit(tr(self.config.get("language"), "wanted_unavailable", error=error_text))
@@ -226,13 +237,22 @@ class PresenceWorker(QObject):
             return
 
         if state is None:
+            self.last_bank_balance = None
+            self.last_character_name = None
             error_text = tr(self.config.get("language"), "game_image_unavailable")
             if error_text != self.last_game_read_error:
                 self.log_message.emit(tr(self.config.get("language"), "wanted_pending", error=error_text))
                 self.last_game_read_error = error_text
             return
 
-        level, points, paused = state
+        level, points, paused, bank_balance, character_name = state
+        previous_bank_balance = self.last_bank_balance
+        self.last_bank_balance = bank_balance
+        self.last_character_name = character_name
+        if bank_balance is not None and bank_balance != previous_bank_balance:
+            self.log_message.emit(
+                tr(self.config.get("language"), "bank_updated", balance=f"${bank_balance:,}")
+            )
         if self.last_game_paused is not None and paused != self.last_game_paused:
             self.log_message.emit(
                 tr(self.config.get("language"), "pause_detected" if paused else "gameplay_resumed")
@@ -391,6 +411,8 @@ class MainWindow(QMainWindow):
         self.game_name.setFont(QFont("Segoe UI", 13, QFont.Bold))
         self.character_label = QLabel()
         self.character_label.setObjectName("muted")
+        self.player_money_label = QLabel()
+        self.player_money_label.setObjectName("muted")
         self.version_label = QLabel()
         self.version_label.setObjectName("muted")
         self.wanted_label = QLabel()
@@ -404,6 +426,7 @@ class MainWindow(QMainWindow):
         showing_layout.addWidget(self.showing_label)
         showing_layout.addWidget(self.game_name)
         showing_layout.addWidget(self.character_label)
+        showing_layout.addWidget(self.player_money_label)
         showing_layout.addLayout(wanted_row)
         showing_layout.addSpacing(6)
         showing_layout.addWidget(self.version_label)
@@ -469,6 +492,7 @@ class MainWindow(QMainWindow):
         self.retry_button.setToolTip(tr(self.language, "retry_tooltip"))
         self.showing_label.setText(tr(self.language, "showing"))
         self.character_label.setText(tr(self.language, "in_game"))
+        self.set_bank_balance(None)
         self.version_label.setText(tr(self.language, "version_fps_missing", version="—"))
         self.console_title.setText(tr(self.language, "cmd_output"))
         self.console.setPlaceholderText(tr(self.language, "console_placeholder"))
@@ -508,16 +532,22 @@ class MainWindow(QMainWindow):
         if started_at and started_at != self.started_at:
             self.started_at = started_at
 
-    @Slot(str, str, str, float)
+    @Slot(str, str, str, float, int, str)
     def set_showing(
         self,
         version: str,
         character_state_key: str,
         performance_text: str,
         started_at: float,
+        bank_balance: int,
+        character_name: str,
     ) -> None:
         self.game_name.setText(APP_TITLE)
         self.character_label.setText(tr(self.language, character_state_key))
+        self.set_bank_balance(
+            bank_balance if bank_balance >= 0 else None,
+            character_name or None,
+        )
         if performance_text:
             version_text = tr(
                 self.language,
@@ -530,6 +560,17 @@ class MainWindow(QMainWindow):
         self.version_label.setText(version_text)
         if started_at and started_at != self.started_at:
             self.started_at = started_at
+
+    def set_bank_balance(self, balance: int | None, character_name: str | None = None) -> None:
+        money_text = f"${int(balance):,}" if balance is not None else "$---"
+        self.player_money_label.setText(
+            tr(
+                self.language,
+                "player_money",
+                character=character_name or tr(self.language, "unknown_character"),
+                money=money_text,
+            )
+        )
 
     @Slot(int, float)
     def set_wanted_state(self, level: int, pursuit_started_at: float) -> None:

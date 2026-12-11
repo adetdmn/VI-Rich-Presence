@@ -9,7 +9,7 @@ LANGUAGES = (
 
 _TEXT = {
     "en": {
-        "window_title": "PowerSquad / GTA VI Rich Presence v1.1.0",
+        "window_title": "PowerSquad / GTA VI Rich Presence v1.4.2",
         "app_heading": "GTA VI Rich Presence",
         "language": "Language / Idioma:",
         "active": "Active:",
@@ -21,6 +21,9 @@ _TEXT = {
         "showing": "Showing:",
         "in_game": "In game",
         "paused": "Game paused",
+        "player_money": "{character} · {money}",
+        "unknown_character": "Unknown character",
+        "bank_updated": "Bank balance read: {balance}.",
         "version_fps": "VODKA {version} · {performance}",
         "version_fps_missing": "VODKA {version} · FPS —",
         "fps_fg": "{fps} FPS ({fg} FG)",
@@ -59,7 +62,7 @@ _TEXT = {
         "elapsed_minutes": "~{minutes} min",
     },
     "es_ES": {
-        "window_title": "PowerSquad / GTA VI Rich Presence v1.1.0",
+        "window_title": "PowerSquad / GTA VI Rich Presence v1.4.2",
         "app_heading": "GTA VI Rich Presence",
         "language": "Idioma / Language:",
         "active": "Activo:",
@@ -71,6 +74,9 @@ _TEXT = {
         "showing": "Mostrando:",
         "in_game": "En juego",
         "paused": "Juego en pausa",
+        "player_money": "{character} · {money}",
+        "unknown_character": "Personaje desconocido",
+        "bank_updated": "Saldo bancario leído: {balance}.",
         "version_fps": "VODKA {version} · {performance}",
         "version_fps_missing": "VODKA {version} · FPS —",
         "fps_fg": "{fps} FPS ({fg} FG)",

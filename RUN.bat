@@ -9,6 +9,13 @@ if not exist "%PYTHON%" (
     if errorlevel 1 goto python_error
 )
 
+"%PYTHON%" -m pip --version >nul 2>&1
+if errorlevel 1 (
+    echo Repairing the local pip installation...
+    "%PYTHON%" -m ensurepip --upgrade
+    if errorlevel 1 goto pip_error
+)
+
 "%PYTHON%" -c "import PySide6, psutil, pypresence" >nul 2>&1
 if errorlevel 1 (
     echo Installing app dependencies...
@@ -27,5 +34,11 @@ exit /b 1
 
 :install_error
 echo Dependency installation failed. Check your internet connection and try again.
+pause
+exit /b 1
+
+:pip_error
+echo Could not repair pip in the local Python environment.
+echo Delete the CodigoSource\.venv folder and run RUN.bat again.
 pause
 exit /b 1

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from pypresence import Presence
 
-from game_state_reader import pursuit_minutes, star_bar
+from game_state_reader import star_bar
+from i18n import tr
 
 
 DEFAULT_DISCORD_IMAGE_URL = (
@@ -24,6 +25,22 @@ GITHUB_DISCORD_IMAGE_URL = (
     "CodigoSource/assets/gta6_app_icon.png"
 )
 DEFAULT_GITHUB_URL = "https://github.com/adetdmn/VI-Rich-Presence/releases/latest"
+
+
+def compact_money(balance: int) -> str:
+    amount = int(balance)
+    sign = "-" if amount < 0 else ""
+    amount = abs(amount)
+    if amount < 1_000:
+        return f"${sign}{amount:,}"
+    if amount < 999_500:
+        return f"${sign}{(amount + 500) // 1_000}k"
+    if amount < 1_000_000:
+        return f"${sign}1M"
+    tenths = (amount + 50_000) // 100_000
+    millions, decimal = divmod(tenths, 10)
+    suffix = f"{millions}.{decimal}" if decimal else str(millions)
+    return f"${sign}{suffix}M"
 
 
 class DiscordPresenceClient:
@@ -54,19 +71,20 @@ class DiscordPresenceClient:
         config: dict,
         console_profile: str = "",
         wanted_level: int | None = None,
-        pursuit_started_at: int | None = None,
         session_started_at: int | None = None,
         character_state: str = "",
         performance_text: str = "",
+        character_name: str | None = None,
+        bank_balance: int | None = None,
     ) -> bool:
         image_url = str(config.get("discord_image_url", "")).strip()
         self.connect()
         if self.rpc is None:
             return True
 
-        # Discord only renders two custom text rows below the application name.
-        # Keep activity and stars there, with the session clock in Discord's
-        # native timestamp and the pursuit clock alongside the stars.
+        # Discord renders two custom text rows below the application name.
+        # Put activity/performance on the first row and character, bank, and
+        # wanted stars on the second; the session clock stays Discord-native.
         details_parts = [character_state.strip() or "Jugando"]
         if performance_text.strip():
             details_parts.append(performance_text.strip())
@@ -80,14 +98,15 @@ class DiscordPresenceClient:
                 "url": str(config.get("github_releases_url") or DEFAULT_GITHUB_URL).strip(),
             }],
         }
-        state_parts = []
+        state_parts = [
+            str(character_name or tr(config.get("language"), "unknown_character")).strip()
+        ]
+        if bank_balance is not None:
+            state_parts.append(compact_money(bank_balance))
         if wanted_level is not None:
             state_parts.append(star_bar(wanted_level))
-        if wanted_level is not None and wanted_level > 0:
-            if pursuit_started_at:
-                state_parts.append(f"~{pursuit_minutes(pursuit_started_at)} min")
         if state_parts:
-            payload["state"] = " ".join(state_parts)
+            payload["state"] = " · ".join(state_parts)
         if session_started_at:
             payload["start"] = int(session_started_at)
         asset_key = str(config.get("discord_asset_key", "")).strip()

@@ -28,6 +28,7 @@ LOCAL_APPDATA = Path(
 USER_DATA_DIR = LOCAL_APPDATA / "Scripts.d1m0nr" / APP_NAME
 CONFIG_PATH = USER_DATA_DIR / "config.json"
 DEFAULT_CONFIG_PATH = RESOURCE_DIR / "config.example.json"
+PREVIOUS_CLIENT_IDS = {"1580384513274683454"}
 
 
 def _read_json(path: Path) -> dict:
@@ -77,6 +78,10 @@ def load_config() -> dict:
             config["github_releases_url"] = defaults.get(
                 "github_releases_url", config.get("github_releases_url", "")
             )
+        elif str(config.get("client_id", "")).strip() in PREVIOUS_CLIENT_IDS:
+            # Move saved installs to the Discord application whose icon is
+            # configured in Developer Portal; retain all other user settings.
+            config["client_id"] = defaults.get("client_id", config.get("client_id", ""))
         if not CONFIG_PATH.is_file() or config != user_config:
             _write_config(config)
         return config
