@@ -1,3 +1,37 @@
+# Patch notes — v1.4.5
+
+## English
+
+- Disabled the unverified proximity-based companion guess. Rich Presence now shows only the controlled protagonist unless a reliable follower signal is found.
+- Kept the bank balance reader that was corrected in v1.4.4.
+- Pause reporting is unchanged; the current Game Master flag also activates on slow-time menus, which are still displayed as paused.
+- Updated the app window title to v1.4.5.
+
+## Español (España)
+
+- Desactivada la estimación del acompañante por proximidad, que daba falsos positivos. Rich Presence muestra ahora solo al protagonista controlado hasta disponer de una señal fiable de seguimiento.
+- Se conserva la lectura del saldo corregida en v1.4.4.
+- La detección de pausa no cambia: el indicador actual de Game Master también se activa en menús que ralentizan el tiempo, que se siguen mostrando como pausa.
+- Actualizado el título de la aplicación a v1.4.5.
+
+---
+
+# Patch notes — v1.4.4
+
+## English
+
+- Corrected the bank balance field for the current Game Master layout and resolve it through the live component pool.
+- Reduced the companion proximity threshold to 100 game-world units to prevent distant false positives.
+- Updated the app window title to v1.4.4.
+
+## Español (España)
+
+- Corregido el campo de lectura del saldo para el diseño actual de Game Master y resuelto mediante el pool de componentes activo.
+- Reducido el umbral de proximidad del acompañante a 100 unidades del mundo del juego para evitar falsos positivos a distancia.
+- Actualizado el título de la aplicación a v1.4.4.
+
+---
+
 # Patch notes — v1.4.3
 
 ## English

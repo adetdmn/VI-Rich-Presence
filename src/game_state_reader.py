@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import ctypes
-import math
 import struct
 import sys
 import time
@@ -32,22 +31,12 @@ PLAYER_CHARACTER_COMPONENT_ID = 7
 # Game Master session (Lucía=0, Jason=1). The old 0x318 field can disagree when
 # Lucía is active, so do not use it to identify the player.
 PLAYER_CHARACTER_VALUE_OFFSET = 0x33C
-# Game Master uses separate fields for the controlled player and actor
-# entities. The latter identifies the follower entities.
-COMPANION_CHARACTER_VALUE_OFFSET = 0x318
 CHARACTER_BY_PLAYER_FIELD_VALUE = {0x1: "Jason", 0x0: "Lucía"}
-PLAYER_POSITION_COMPONENT_ID = 3
-PLAYER_POSITION_OFFSET = 0x24
-ENTITY_LIMIT = 0x20000
-COMPANION_DISTANCE_LIMIT = 500.0
-CHARACTER_SCAN_INTERVAL = 10.0
-# Game Master stores the bank value in component 37, pool entry 0x4000,
-# field 0x10F4. Resolve the component pool at runtime so ASLR/session changes
-# do not invalidate the address. A controlled 295221 -> 296221 change verified
-# this field in the current Game Master session.
-BANK_COMPONENT_ID = 37
-BANK_COMPONENT_INDEX = 0x4000
-BANK_BALANCE_OFFSET = 0x10F4
+# In the current Game Master layout, the bank value is in component 26,
+# pool entry 15808, field 0x8B4. Resolve the pool at runtime.
+BANK_COMPONENT_ID = 26
+BANK_COMPONENT_INDEX = 15808
+BANK_BALANCE_OFFSET = 0x8B4
 MAX_BANK_BALANCE = 0x7FFFFFFF
 MAX_USER_ADDRESS = 0x7FFFFFFF0000
 
@@ -71,7 +60,6 @@ class GameStateReader:
     def __init__(self) -> None:
         self._image_cache: dict[int, tuple[int, int]] = {}
         self._last_scan_at: dict[int, float] = {}
-        self._character_scan_cache: dict[int, tuple[float, str, bool]] = {}
         self._kernel32 = None
         if sys.platform == "win32":
             self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -103,11 +91,9 @@ class GameStateReader:
         if pid is None:
             self._image_cache.clear()
             self._last_scan_at.clear()
-            self._character_scan_cache.clear()
         else:
             self._image_cache.pop(pid, None)
             self._last_scan_at.pop(pid, None)
-            self._character_scan_cache.pop(pid, None)
 
     def read_game_state(self, pid: int) -> tuple[int, int, bool, int | None, str | None] | None:
         if self._kernel32 is None or ctypes.sizeof(ctypes.c_void_p) != 8:
@@ -284,32 +270,6 @@ class GameStateReader:
             component_info_base,
             entity_index,
         )
-        if character_name:
-            cached_party = self._character_scan_cache.get(pid)
-            now = time.monotonic()
-            if (
-                cached_party
-                and cached_party[1] == character_name
-                and now - cached_party[0] < CHARACTER_SCAN_INTERVAL
-            ):
-                has_companion = cached_party[2]
-            else:
-                try:
-                    has_companion = self._has_nearby_companion(
-                        process,
-                        component_count,
-                        component_index_base,
-                        component_info_base,
-                        entity_index,
-                        character_name,
-                    )
-                except (OSError, struct.error, ValueError):
-                    has_companion = False
-                self._character_scan_cache[pid] = (now, character_name, has_companion)
-            if has_companion:
-                companion_name = "Lucía" if character_name == "Jason" else "Jason"
-                character_name = f"{character_name} & {companion_name}"
-
         component_slot = component_count * entity_index + WANTED_COMPONENT_ID
         component_index = self._read_u16(process, component_index_base + component_slot * 2)
         if component_index == 0xFFFF:
@@ -328,112 +288,6 @@ class GameStateReader:
         if not 0 <= level <= 6:
             raise RuntimeError(f"El nivel wanted leído está fuera del rango 0–6: {level}.")
         return level, points, character_name
-
-    def _has_nearby_companion(
-        self,
-        process,
-        component_count: int,
-        component_index_base: int,
-        component_info_base: int,
-        active_entity_index: int,
-        active_character: str,
-    ) -> bool:
-        table = self._read_exact(
-            process,
-            component_index_base,
-            component_count * ENTITY_LIMIT * 2,
-        )
-        active_row = component_count * active_entity_index
-        active_position_index = struct.unpack_from(
-            "<H", table, (active_row + PLAYER_POSITION_COMPONENT_ID) * 2
-        )[0]
-        if active_position_index == 0xFFFF:
-            return False
-
-        character_info = self._read_exact(
-            process,
-            component_info_base + PLAYER_CHARACTER_COMPONENT_ID * 0x10,
-            0x10,
-        )
-        character_array, character_stride = struct.unpack("<QQ", character_info)
-        position_info = self._read_exact(
-            process,
-            component_info_base + PLAYER_POSITION_COMPONENT_ID * 0x10,
-            0x10,
-        )
-        position_array, position_stride = struct.unpack("<QQ", position_info)
-        if (
-            character_array < 0x10000
-            or character_stride < COMPANION_CHARACTER_VALUE_OFFSET + 4
-            or position_array < 0x10000
-            or position_stride < PLAYER_POSITION_OFFSET + 12
-        ):
-            return False
-
-        active_position = struct.unpack(
-            "<3f",
-            self._read_exact(
-                process,
-                position_array + active_position_index * position_stride + PLAYER_POSITION_OFFSET,
-                12,
-            ),
-        )
-        companion_name = "Lucía" if active_character == "Jason" else "Jason"
-        companion_value = next(
-            value for value, name in CHARACTER_BY_PLAYER_FIELD_VALUE.items()
-            if name == companion_name
-        )
-        character_values: dict[int, int] = {}
-        position_values: dict[int, tuple[float, float, float]] = {}
-
-        for entity_index in range(ENTITY_LIMIT):
-            if entity_index == active_entity_index:
-                continue
-            row = component_count * entity_index
-            character_index = struct.unpack_from(
-                "<H", table, (row + PLAYER_CHARACTER_COMPONENT_ID) * 2
-            )[0]
-            position_index = struct.unpack_from(
-                "<H", table, (row + PLAYER_POSITION_COMPONENT_ID) * 2
-            )[0]
-            if character_index == 0xFFFF or position_index == 0xFFFF:
-                continue
-
-            value = character_values.get(character_index)
-            if value is None:
-                try:
-                    value = self._read_u32(
-                        process,
-                        character_array + character_index * character_stride + COMPANION_CHARACTER_VALUE_OFFSET,
-                    )
-                except OSError:
-                    continue
-                character_values[character_index] = value
-            if value != companion_value:
-                continue
-
-            # A shared position-component index can be a reused ECS alias,
-            # so it is not sufficient evidence that the companion is nearby.
-            if position_index == active_position_index:
-                continue
-            position = position_values.get(position_index)
-            if position is None:
-                try:
-                    position = struct.unpack(
-                        "<3f",
-                        self._read_exact(
-                            process,
-                            position_array + position_index * position_stride + PLAYER_POSITION_OFFSET,
-                            12,
-                        ),
-                    )
-                except OSError:
-                    continue
-                position_values[position_index] = position
-            if all(map(math.isfinite, position)) and math.dist(active_position, position) <= COMPANION_DISTANCE_LIMIT:
-                return True
-
-        return False
 
     def _read_player_character(
         self,

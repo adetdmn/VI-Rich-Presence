@@ -9,7 +9,7 @@ LANGUAGES = (
 
 _TEXT = {
     "en": {
-        "window_title": "PowerSquad / GTA VI Rich Presence v1.4.2",
+        "window_title": "PowerSquad / GTA VI Rich Presence v1.4.5",
         "app_heading": "GTA VI Rich Presence",
         "language": "Language / Idioma:",
         "active": "Active:",
@@ -62,7 +62,7 @@ _TEXT = {
         "elapsed_minutes": "~{minutes} min",
     },
     "es_ES": {
-        "window_title": "PowerSquad / GTA VI Rich Presence v1.4.2",
+        "window_title": "PowerSquad / GTA VI Rich Presence v1.4.5",
         "app_heading": "GTA VI Rich Presence",
         "language": "Idioma / Language:",
         "active": "Activo:",
