@@ -1,3 +1,141 @@
+# Patch notes — v1.4.13
+
+## English
+
+- Reworked the advanced bank selector into a persistent window with an editable HUD amount and a **Refresh scan** button.
+- Keeps the prior scan for comparison and shows old → new values when a candidate changes after a bank transaction.
+- Added a saved **Money: ON/OFF** control to include or remove the bank balance from Discord activity; the local preview remains visible.
+- Sends a fresh presence update whenever the Discord money toggle changes.
+
+## Español (España)
+
+- Cambiada la selección avanzada por una ventana fija con el importe editable del HUD y un botón **Actualizar búsqueda**.
+- Conserva la búsqueda anterior y muestra valor anterior → nuevo cuando un candidato cambia después de una operación bancaria.
+- Añadido el control persistente **Dinero: SÍ/NO** para incluir o quitar el saldo de la actividad de Discord; la vista previa local sigue mostrándolo.
+- Envía una actualización nueva de Rich Presence cada vez que cambia el botón del saldo.
+
+---
+
+# Patch notes — v1.4.12
+
+## English
+
+- Added an **Advanced** bank calibration button that lists matching pointers with their component/address, value, and difference from the entered HUD balance.
+- Lets the user choose a candidate; the app rereads it before saving so a stale value cannot be selected accidentally.
+- Keeps the automatic **Calibrate bank** flow and rejects implausible jumps from stale memory addresses.
+- Includes the protagonist and compact amount in the local log for each Discord activity update.
+
+## Español (España)
+
+- Añadido el botón **Avanzado** para listar punteros coincidentes con su componente/dirección, valor y diferencia respecto al saldo introducido.
+- Permite elegir un candidato y vuelve a leerlo antes de guardarlo para evitar seleccionar un valor que haya quedado obsoleto.
+- Mantiene la calibración automática de **Calibrar saldo** y descarta saltos desproporcionados de direcciones obsoletas.
+- El registro local incluye el protagonista y el saldo abreviado enviado en cada actualización de Discord.
+
+---
+
+# Patch notes — v1.4.11
+
+## English
+
+- Rejects stable bank-pointer readings that jump implausibly far from the last verified balance, preventing stale heap addresses from publishing unrelated values.
+- Logs the protagonist and compact bank amount included in each Discord presence update, making it easier to confirm the published payload.
+- Keeps the last verified balance when a candidate is rejected; recalibrate after a legitimate balance change beyond the safety threshold.
+
+## Español (España)
+
+- Descarta lecturas estables que salten demasiado respecto al último saldo verificado, para evitar que una dirección de heap obsoleta publique valores ajenos.
+- El registro de cada actualización de Discord ahora incluye el protagonista y el saldo abreviado enviado.
+- Conserva el último saldo verificado si descarta una lectura; calibra de nuevo si el saldo cambia legítimamente por encima del límite de seguridad.
+
+---
+
+# Patch notes — v1.4.10
+
+## English
+
+- Added a final read-only scan of writable Game Master memory when the entered bank amount is absent from the known component pools.
+- Reports the selected memory address. Direct addresses are kept only for the current game session because heap addresses can change after restarting the game.
+- Keeps the strict ±$1,000 calibration tolerance and leaves the existing pointer untouched if no candidate is found.
+
+## Español (España)
+
+- Añadida una búsqueda final de solo lectura en la memoria escribible de Game Master si el saldo introducido no aparece en los pools de componentes conocidos.
+- Muestra la dirección seleccionada. Las direcciones directas solo se usan durante la sesión actual, ya que las direcciones del heap pueden cambiar al reiniciar el juego.
+- Mantiene el margen estricto de ±1.000 $ y conserva el puntero existente si no encuentra coincidencias.
+
+---
+
+# Patch notes — v1.4.9
+
+## English
+
+- Expanded manual bank calibration beyond one component field: it scans aligned 32-bit fields in the active character's component instances and active entries in the known bank pool.
+- Keeps the strict ±$1,000 match limit, reports the selected component/index/field offset, and leaves the saved pointer unchanged if no candidate matches.
+- Stores the full pointer description in a versioned AppData cache so the selected field can be read after restarting the app.
+
+## Español (España)
+
+- Amplía la calibración manual del saldo: busca en campos de 32 bits alineados de los componentes activos del personaje y en entradas activas del pool bancario conocido.
+- Mantiene el límite estricto de ±1.000 $, informa del componente/índice/campo seleccionado y conserva el puntero guardado si no encuentra coincidencias.
+- Guarda la descripción completa del puntero en una caché versionada de AppData para poder leer el campo tras reiniciar la aplicación.
+
+---
+
+# Patch notes — v1.4.8
+
+## English
+
+- Calibration searches the component 26 pool up to the highest live index and accepts only an exact match or a value within ±$1,000 of the entered HUD balance.
+- If no close candidate is found, the existing pointer and balance remain unchanged; it no longer selects a pointer tens of thousands away.
+- Keeps ±$100,000 as the runtime bank-change tolerance, separate from the strict calibration tolerance.
+- Invalidates old cache formats so a loose v1.4.7 calibration is not reused.
+
+## Español (España)
+
+- La calibración busca en el pool del componente 26 hasta el índice activo más alto y solo acepta una coincidencia exacta o dentro de ±1.000 $ del saldo del HUD.
+- Si no encuentra una opción cercana, conserva el puntero y el saldo actuales; ya no selecciona un puntero que difiera en decenas de miles.
+- Mantiene ±100.000 $ como tolerancia de actualización normal del saldo, separada del margen estricto de calibración.
+- Invalida las cachés antiguas para no reutilizar una calibración demasiado amplia de la v1.4.7.
+
+---
+
+# Patch notes — v1.4.7
+
+## English
+
+- Added a bank calibration button that scans active bank component entries within ±$100,000 of the exact HUD balance and selects the closest match.
+- Saves the selected component index in AppData and prefers it on future reads.
+- Prefers the verified bank entry over the active character's unrelated component value; zero/invalid readings retain the last verified balance.
+- Ignores old v1.4.6 cache files that lack a verified component index.
+
+## Español (España)
+
+- Añadido un botón para calibrar el saldo: busca entradas bancarias activas dentro de ±100.000 $ del saldo exacto del HUD y selecciona la más cercana.
+- Guarda el índice elegido en AppData y lo prioriza en lecturas posteriores.
+- Prioriza el componente bancario verificado frente a valores ajenos del personaje; las lecturas a cero o no válidas conservan el último saldo verificado.
+- Ignora las cachés antiguas de v1.4.6 que no contienen un índice de componente verificado.
+
+---
+
+# Patch notes — v1.4.6
+
+## English
+
+- Resolves the bank component index from the active player entity instead of assuming a fixed pool entry.
+- Tries the verified fallback pointer when the current candidate reads zero or is unavailable; retains the last valid balance rather than reporting a false `$0`.
+- Accepts changes within ±$100,000 immediately and confirms larger changes through consecutive reads of the active pointer.
+- Persists the last valid bank balance in AppData so it survives app restarts.
+
+## Español (España)
+
+- Resuelve el índice bancario desde la entidad activa del jugador en lugar de asumir una entrada fija del pool.
+- Prueba el puntero alternativo verificado si el candidato actual devuelve cero o no está disponible; conserva el último saldo válido en vez de publicar un `$0` falso.
+- Acepta cambios dentro de ±100.000 $ inmediatamente y confirma los cambios mayores con lecturas consecutivas del puntero activo.
+- Guarda el último saldo válido en AppData para conservarlo tras reiniciar la aplicación.
+
+---
+
 # Patch notes — v1.4.5
 
 ## English

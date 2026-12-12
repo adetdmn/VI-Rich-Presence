@@ -8,16 +8,22 @@ from PySide6.QtGui import QFont, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
+    QDialog,
+    QInputDialog,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QPushButton,
     QPlainTextEdit,
+    QSpinBox,
     QVBoxLayout,
     QHBoxLayout,
     QWidget,
 )
 
-from game_state_reader import GameStateReader, pursuit_minutes
+from discord_presence import compact_money
+from game_state_reader import GameStateReader, MAX_BANK_BALANCE, pursuit_minutes
 from i18n import LANGUAGES, tr
 from vodka_telemetry import VodkaTelemetryReader
 
@@ -30,6 +36,7 @@ class PresenceWorker(QObject):
     presence_state = Signal(bool, str, float)
     showing_state = Signal(str, str, str, float, int, str)
     wanted_state = Signal(int, float)
+    bank_candidates_ready = Signal(object, int)
     finished = Signal()
 
     def __init__(
@@ -56,6 +63,7 @@ class PresenceWorker(QObject):
         self.last_performance_text: str | None = None
         self.last_bank_balance: int | None = None
         self.last_presence_bank_balance: int | None = None
+        self.last_presence_bank_visible: bool | None = None
         self.last_character_name: str | None = None
         self.last_presence_character_name: str | None = None
         self.last_wanted_level: int | None = None
@@ -91,6 +99,7 @@ class PresenceWorker(QObject):
             self.last_performance_text = None
             self.last_bank_balance = None
             self.last_presence_bank_balance = None
+            self.last_presence_bank_visible = None
             self.last_character_name = None
             self.last_presence_character_name = None
             self._reset_wanted_state()
@@ -116,6 +125,7 @@ class PresenceWorker(QObject):
             self.last_performance_text = None
             self.last_bank_balance = None
             self.last_presence_bank_balance = None
+            self.last_presence_bank_visible = None
             self.last_character_name = None
             self.last_presence_character_name = None
             self.game_state_reader.clear_cache(session.pid)
@@ -137,6 +147,8 @@ class PresenceWorker(QObject):
         character_state = tr(language, character_state_key)
         performance = self.telemetry_reader.read(session.root, session.started_at)
         performance_text = performance.display_text if performance else ""
+        show_bank_in_discord = bool(self.config.get("show_bank_balance_in_discord", True))
+        bank_for_discord = self.last_bank_balance if show_bank_in_discord else None
         self.showing_state.emit(
             session.version, character_state_key, performance_text, elapsed_start,
             self.last_bank_balance if self.last_bank_balance is not None else -1,
@@ -162,7 +174,8 @@ class PresenceWorker(QObject):
                 or console_profile != self.last_profile
                 or character_state != self.last_character_state
                 or performance_text != self.last_performance_text
-                or self.last_bank_balance != self.last_presence_bank_balance
+                or bank_for_discord != self.last_presence_bank_balance
+                or show_bank_in_discord != self.last_presence_bank_visible
                 or self.last_character_name != self.last_presence_character_name
                 or wanted_key != self.last_wanted_key
             ):
@@ -175,13 +188,14 @@ class PresenceWorker(QObject):
                     character_state=character_state,
                     performance_text=performance_text,
                     character_name=self.last_character_name,
-                    bank_balance=self.last_bank_balance,
+                    bank_balance=bank_for_discord,
                 )
                 self.last_version = session.version
                 self.last_profile = console_profile
                 self.last_character_state = character_state
                 self.last_performance_text = performance_text
-                self.last_presence_bank_balance = self.last_bank_balance
+                self.last_presence_bank_balance = bank_for_discord
+                self.last_presence_bank_visible = show_bank_in_discord
                 self.last_presence_character_name = self.last_character_name
                 self.last_wanted_key = wanted_key
                 stars = (
@@ -190,12 +204,20 @@ class PresenceWorker(QObject):
                     else ""
                 )
                 performance_log = f" · {performance_text}" if performance_text else ""
+                bank_log = (
+                    f" · {self.last_character_name} · {compact_money(self.last_bank_balance)}"
+                    if show_bank_in_discord
+                    and self.last_bank_balance is not None
+                    and self.last_character_name
+                    else ""
+                )
                 self.log_message.emit(
                     tr(
                         language,
                         "presence_updated",
                         character=character_state,
                         performance=performance_log,
+                        bank=bank_log,
                         stars=stars,
                     )
                 )
@@ -245,6 +267,18 @@ class PresenceWorker(QObject):
                 self.last_game_read_error = error_text
             return
 
+        bank_warning = self.game_state_reader.pop_bank_warning(pid)
+        if bank_warning:
+            rejected_balance, retained_balance = bank_warning
+            self.log_message.emit(
+                tr(
+                    self.config.get("language"),
+                    "bank_pointer_rejected",
+                    candidate=f"${rejected_balance:,}",
+                    previous=f"${retained_balance:,}",
+                )
+            )
+
         level, points, paused, bank_balance, character_name = state
         previous_bank_balance = self.last_bank_balance
         self.last_bank_balance = bank_balance
@@ -271,6 +305,113 @@ class PresenceWorker(QObject):
         self.last_wanted_level = level
         self.last_wanted_points = points
         self.last_game_read_error = None
+
+    @Slot(int)
+    def calibrate_bank_balance(self, expected_balance: int) -> None:
+        if self.session_key is None:
+            self.log_message.emit(tr(self.config.get("language"), "bank_calibration_no_session"))
+            return
+
+        pid = self.session_key[0]
+        self.log_message.emit(tr(self.config.get("language"), "bank_calibration_scanning"))
+        try:
+            result = self.game_state_reader.calibrate_bank_balance(
+                pid, expected_balance
+            )
+        except Exception as exc:
+            self.log_message.emit(
+                tr(
+                    self.config.get("language"),
+                    "bank_calibration_error",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+            )
+            return
+
+        if result is None:
+            self.log_message.emit(
+                tr(
+                    self.config.get("language"),
+                    "bank_calibration_failed",
+                    expected=f"${expected_balance:,}",
+                )
+            )
+            return
+
+        self._log_bank_calibration_result(result, expected_balance)
+        self.tick()
+
+    @Slot(int)
+    def scan_bank_balance_candidates(self, expected_balance: int) -> None:
+        if self.session_key is None:
+            self.log_message.emit(tr(self.config.get("language"), "bank_calibration_no_session"))
+            self.bank_candidates_ready.emit([], expected_balance)
+            return
+        pid = self.session_key[0]
+        self.log_message.emit(tr(self.config.get("language"), "bank_calibration_scanning"))
+        try:
+            candidates = self.game_state_reader.calibrate_bank_balance(
+                pid, expected_balance, preview_only=True
+            )
+        except Exception as exc:
+            self.log_message.emit(
+                tr(
+                    self.config.get("language"),
+                    "bank_calibration_error",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+            )
+            self.bank_candidates_ready.emit([], expected_balance)
+            return
+        if not candidates:
+            self.bank_candidates_ready.emit([], expected_balance)
+            return
+        self.bank_candidates_ready.emit(candidates, expected_balance)
+
+    @Slot(object)
+    def apply_selected_bank_candidate(self, selection: object) -> None:
+        if self.session_key is None:
+            self.log_message.emit(tr(self.config.get("language"), "bank_calibration_no_session"))
+            return
+        try:
+            expected_balance, candidate, candidate_count = selection
+            result = self.game_state_reader.apply_bank_balance_candidate(
+                self.session_key[0], expected_balance, candidate, candidate_count
+            )
+        except Exception as exc:
+            self.log_message.emit(
+                tr(
+                    self.config.get("language"),
+                    "bank_calibration_error",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+            )
+            return
+        self._log_bank_calibration_result(result, expected_balance)
+        self.tick()
+
+    @Slot(bool)
+    def set_bank_display(self, visible: bool) -> None:
+        self.config["show_bank_balance_in_discord"] = bool(visible)
+        self.last_presence_bank_visible = None
+        self.tick()
+
+    def _log_bank_calibration_result(self, result, expected_balance: int) -> None:
+        component_id, component_index, field_offset, balance, candidate_count = result
+        self.log_message.emit(
+            tr(
+                self.config.get("language"),
+                "bank_calibration_succeeded",
+                location=(
+                    f"memory address 0x{component_index:X}"
+                    if component_id == -1
+                    else f"component {component_id}, entry {component_index}, field 0x{field_offset:X}"
+                ),
+                balance=f"${balance:,}",
+                difference=f"${abs(balance - expected_balance):,}",
+                matches=candidate_count,
+            )
+        )
 
     def _reset_wanted_state(self) -> None:
         self.last_wanted_level = None
@@ -309,6 +450,10 @@ class PresenceWorker(QObject):
 class MainWindow(QMainWindow):
     terminate_requested = Signal()
     retry_requested = Signal()
+    bank_calibration_requested = Signal(int)
+    bank_advanced_requested = Signal(int)
+    bank_pointer_selected = Signal(object)
+    bank_visibility_requested = Signal(bool)
 
     def __init__(self, logo_path, config: dict, save_config_callback=None) -> None:
         super().__init__()
@@ -318,6 +463,12 @@ class MainWindow(QMainWindow):
         self.started_at = 0.0
         self.pursuit_started_at = 0.0
         self.current_wanted_level = -1
+        self.current_bank_balance: int | None = None
+        self._bank_candidate_dialog: QDialog | None = None
+        self._bank_candidate_snapshot: dict[tuple[int, int, int], int] = {}
+        self._bank_candidates: list[tuple[int, int, int, int, int]] = []
+        self._bank_candidates_expected: int | None = None
+        self._bank_candidate_total = 0
         self.active_detail_key = "waiting_vodka"
         self._shutdown_requested = False
         self.setWindowTitle(tr(self.language, "window_title"))
@@ -413,6 +564,24 @@ class MainWindow(QMainWindow):
         self.character_label.setObjectName("muted")
         self.player_money_label = QLabel()
         self.player_money_label.setObjectName("muted")
+        money_row = QHBoxLayout()
+        money_row.addWidget(self.player_money_label, 1)
+        self.calibrate_bank_button = QPushButton()
+        self.calibrate_bank_button.setObjectName("retryButton")
+        self.calibrate_bank_button.clicked.connect(self._request_bank_calibration)
+        money_row.addWidget(self.calibrate_bank_button)
+        self.advanced_bank_button = QPushButton()
+        self.advanced_bank_button.setObjectName("retryButton")
+        self.advanced_bank_button.clicked.connect(self._request_advanced_bank_calibration)
+        money_row.addWidget(self.advanced_bank_button)
+        self.bank_visibility_button = QPushButton()
+        self.bank_visibility_button.setObjectName("retryButton")
+        self.bank_visibility_button.setCheckable(True)
+        self.bank_visibility_button.setChecked(
+            bool(self.config.get("show_bank_balance_in_discord", True))
+        )
+        self.bank_visibility_button.toggled.connect(self._bank_visibility_toggled)
+        money_row.addWidget(self.bank_visibility_button)
         self.version_label = QLabel()
         self.version_label.setObjectName("muted")
         self.wanted_label = QLabel()
@@ -426,7 +595,7 @@ class MainWindow(QMainWindow):
         showing_layout.addWidget(self.showing_label)
         showing_layout.addWidget(self.game_name)
         showing_layout.addWidget(self.character_label)
-        showing_layout.addWidget(self.player_money_label)
+        showing_layout.addLayout(money_row)
         showing_layout.addLayout(wanted_row)
         showing_layout.addSpacing(6)
         showing_layout.addWidget(self.version_label)
@@ -463,10 +632,15 @@ class MainWindow(QMainWindow):
         self.worker_thread.started.connect(worker.start)
         self.terminate_requested.connect(worker.stop)
         self.retry_requested.connect(worker.retry_presence)
+        self.bank_calibration_requested.connect(worker.calibrate_bank_balance)
+        self.bank_advanced_requested.connect(worker.scan_bank_balance_candidates)
+        self.bank_pointer_selected.connect(worker.apply_selected_bank_candidate)
+        self.bank_visibility_requested.connect(worker.set_bank_display)
         worker.log_message.connect(self.append_log)
         worker.presence_state.connect(self.set_active)
         worker.showing_state.connect(self.set_showing)
         worker.wanted_state.connect(self.set_wanted_state)
+        worker.bank_candidates_ready.connect(self._show_bank_candidate_picker)
         worker.finished.connect(self.worker_thread.quit)
         worker.finished.connect(self.worker.deleteLater)
         self.worker_thread.finished.connect(self._finish_close)
@@ -490,6 +664,11 @@ class MainWindow(QMainWindow):
         self.active_detail.setText(tr(self.language, self.active_detail_key))
         self.retry_button.setText(tr(self.language, "retry"))
         self.retry_button.setToolTip(tr(self.language, "retry_tooltip"))
+        self.calibrate_bank_button.setText(tr(self.language, "bank_calibrate_button"))
+        self.calibrate_bank_button.setToolTip(tr(self.language, "bank_calibrate_tooltip"))
+        self.advanced_bank_button.setText(tr(self.language, "bank_advanced_button"))
+        self.advanced_bank_button.setToolTip(tr(self.language, "bank_advanced_tooltip"))
+        self._refresh_bank_visibility_label()
         self.showing_label.setText(tr(self.language, "showing"))
         self.character_label.setText(tr(self.language, "in_game"))
         self.set_bank_balance(None)
@@ -499,6 +678,27 @@ class MainWindow(QMainWindow):
         if not self._shutdown_requested:
             self.terminate_button.setText(tr(self.language, "terminate"))
         self.set_wanted_state(self.current_wanted_level, self.pursuit_started_at)
+        if self._bank_candidate_dialog is not None:
+            self._bank_candidate_dialog.setWindowTitle(tr(self.language, "bank_candidates_title"))
+            self._bank_amount_label.setText(tr(self.language, "bank_candidates_amount"))
+            self._bank_refresh_button.setText(tr(self.language, "bank_refresh_button"))
+            self._bank_apply_button.setText(tr(self.language, "bank_select_button"))
+            self._bank_cancel_button.setText(tr(self.language, "bank_cancel_button"))
+
+    def _refresh_bank_visibility_label(self) -> None:
+        visible = self.bank_visibility_button.isChecked()
+        key = "bank_visibility_on" if visible else "bank_visibility_off"
+        tooltip_key = "bank_visibility_tooltip_on" if visible else "bank_visibility_tooltip_off"
+        self.bank_visibility_button.setText(tr(self.language, key))
+        self.bank_visibility_button.setToolTip(tr(self.language, tooltip_key))
+
+    @Slot(bool)
+    def _bank_visibility_toggled(self, visible: bool) -> None:
+        self.config["show_bank_balance_in_discord"] = bool(visible)
+        if self.save_config_callback is not None:
+            self.save_config_callback(self.config)
+        self._refresh_bank_visibility_label()
+        self.bank_visibility_requested.emit(bool(visible))
 
     @Slot(str)
     def append_log(self, message: str) -> None:
@@ -562,6 +762,7 @@ class MainWindow(QMainWindow):
             self.started_at = started_at
 
     def set_bank_balance(self, balance: int | None, character_name: str | None = None) -> None:
+        self.current_bank_balance = balance
         money_text = f"${int(balance):,}" if balance is not None else "$---"
         self.player_money_label.setText(
             tr(
@@ -571,6 +772,219 @@ class MainWindow(QMainWindow):
                 money=money_text,
             )
         )
+
+    @Slot()
+    def _request_bank_calibration(self) -> None:
+        value, accepted = QInputDialog.getInt(
+            self,
+            tr(self.language, "bank_calibration_title"),
+            tr(self.language, "bank_calibration_prompt"),
+            self.current_bank_balance or 1,
+            1,
+            MAX_BANK_BALANCE,
+            1,
+        )
+        if accepted:
+            self.bank_calibration_requested.emit(value)
+
+    @Slot()
+    def _request_advanced_bank_calibration(self) -> None:
+        if self._bank_candidate_dialog is None:
+            self._create_bank_candidate_dialog()
+            self._bank_amount_spin.setValue(self.current_bank_balance or 1)
+        self._bank_candidate_dialog.show()
+        self._bank_candidate_dialog.raise_()
+        self._bank_candidate_dialog.activateWindow()
+        self._refresh_bank_candidates()
+
+    def _create_bank_candidate_dialog(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr(self.language, "bank_candidates_title"))
+        dialog.setMinimumSize(680, 440)
+        layout = QVBoxLayout(dialog)
+
+        amount_row = QHBoxLayout()
+        self._bank_amount_label = QLabel(tr(self.language, "bank_candidates_amount"))
+        self._bank_amount_spin = QSpinBox()
+        self._bank_amount_spin.setRange(1, MAX_BANK_BALANCE)
+        self._bank_amount_spin.setGroupSeparatorShown(True)
+        self._bank_refresh_button = QPushButton(tr(self.language, "bank_refresh_button"))
+        self._bank_refresh_button.setObjectName("retryButton")
+        self._bank_refresh_button.clicked.connect(self._refresh_bank_candidates)
+        amount_row.addWidget(self._bank_amount_label)
+        amount_row.addWidget(self._bank_amount_spin, 1)
+        amount_row.addWidget(self._bank_refresh_button)
+        layout.addLayout(amount_row)
+
+        self._bank_candidate_status = QLabel(tr(self.language, "bank_candidates_empty"))
+        self._bank_candidate_status.setObjectName("muted")
+        layout.addWidget(self._bank_candidate_status)
+        self._bank_candidate_list = QListWidget()
+        self._bank_candidate_list.currentItemChanged.connect(
+            self._bank_candidate_selection_changed
+        )
+        layout.addWidget(self._bank_candidate_list, 1)
+
+        button_row = QHBoxLayout()
+        button_row.addStretch(1)
+        self._bank_apply_button = QPushButton(tr(self.language, "bank_select_button"))
+        self._bank_apply_button.setEnabled(False)
+        self._bank_apply_button.clicked.connect(self._apply_bank_candidate_selection)
+        self._bank_cancel_button = QPushButton(tr(self.language, "bank_cancel_button"))
+        self._bank_cancel_button.clicked.connect(dialog.reject)
+        button_row.addWidget(self._bank_apply_button)
+        button_row.addWidget(self._bank_cancel_button)
+        layout.addLayout(button_row)
+
+        self._bank_amount_spin.valueChanged.connect(self._bank_candidate_amount_changed)
+        dialog.finished.connect(self._bank_candidate_dialog_finished)
+        self._bank_candidate_dialog = dialog
+
+    @Slot()
+    def _refresh_bank_candidates(self) -> None:
+        if self._bank_candidate_dialog is None:
+            return
+        expected = self._bank_amount_spin.value()
+        self._bank_candidates_expected = None
+        self._bank_refresh_button.setEnabled(False)
+        self._bank_amount_spin.setEnabled(False)
+        self._bank_apply_button.setEnabled(False)
+        self._bank_candidate_status.setText(tr(self.language, "bank_candidates_scanning"))
+        self.bank_advanced_requested.emit(expected)
+
+    @Slot(int)
+    def _bank_candidate_amount_changed(self, _value: int) -> None:
+        self._bank_candidates_expected = None
+        self._bank_candidates = []
+        self._bank_candidate_list.clear()
+        self._bank_apply_button.setEnabled(False)
+        self._bank_candidate_status.setText(tr(self.language, "bank_candidates_refresh_needed"))
+
+    @Slot(object, int)
+    def _show_bank_candidate_picker(self, candidates, expected_balance: int) -> None:
+        if self._bank_candidate_dialog is None:
+            return
+        self._bank_amount_spin.setEnabled(True)
+        self._bank_refresh_button.setEnabled(True)
+        self._bank_candidate_list.clear()
+        self._bank_candidates = list(candidates)
+        self._bank_candidates_expected = expected_balance
+        self._bank_candidate_total = len(self._bank_candidates)
+
+        previous_values = self._bank_candidate_snapshot
+        next_snapshot = {}
+        for component_id, index, offset, balance, difference in self._bank_candidates:
+            pointer = (component_id, index, offset)
+            next_snapshot[pointer] = balance
+        shown_candidates = self._bank_candidates[:100]
+        for candidate in shown_candidates:
+            component_id, index, offset, balance, difference = candidate
+            pointer = (component_id, index, offset)
+            if component_id == -1:
+                location = tr(self.language, "bank_memory_location", address=f"0x{index:X}")
+            else:
+                location = tr(
+                    self.language,
+                    "bank_component_location",
+                    component=component_id,
+                    index=index,
+                    offset=f"0x{offset:X}",
+                )
+            previous = previous_values.get(pointer)
+            if previous is not None and previous != balance:
+                value_text = tr(
+                    self.language,
+                    "bank_candidate_changed_value",
+                    previous=f"${previous:,}",
+                    current=f"${balance:,}",
+                )
+            else:
+                value_text = f"${balance:,}"
+            item = QListWidgetItem(
+                f"{location}  ·  {value_text}  ·  Δ ${difference:,}"
+            )
+            item.setData(Qt.UserRole, candidate)
+            self._bank_candidate_list.addItem(item)
+        if self._bank_candidates:
+            self._bank_candidate_snapshot = next_snapshot
+            self._bank_candidate_status.setText(
+                tr(
+                    self.language,
+                    "bank_candidates_found",
+                    count=len(self._bank_candidates),
+                    expected=f"${expected_balance:,}",
+                    shown=len(shown_candidates),
+                )
+            )
+        else:
+            self._bank_candidate_status.setText(
+                tr(self.language, "bank_candidates_empty_for_amount", expected=f"${expected_balance:,}")
+            )
+        self._bank_apply_button.setEnabled(self._bank_candidate_list.count() > 0)
+        self._bank_candidate_dialog.show()
+        self._bank_candidate_dialog.raise_()
+        self._bank_candidate_dialog.activateWindow()
+
+    @Slot()
+    def _bank_candidate_selection_changed(self, *_args) -> None:
+        self._bank_apply_button.setEnabled(
+            self._bank_candidates_expected == self._bank_amount_spin.value()
+            and self._bank_candidate_list.currentItem() is not None
+        )
+
+    @Slot()
+    def _apply_bank_candidate_selection(self) -> None:
+        item = self._bank_candidate_list.currentItem()
+        if item is None or self._bank_candidates_expected is None:
+            return
+        candidate = item.data(Qt.UserRole)
+        self.bank_pointer_selected.emit(
+            (self._bank_candidates_expected, candidate, self._bank_candidate_total)
+        )
+        if self._bank_candidate_dialog is not None:
+            self._bank_candidate_dialog.close()
+
+    @Slot(int)
+    def _bank_candidate_dialog_finished(self, _result: int) -> None:
+        self._bank_candidate_dialog = None
+
+    @Slot(object, int)
+    def _show_bank_candidate_picker(self, candidates, expected_balance: int) -> None:
+        shown_candidates = list(candidates[:100])
+        options = []
+        for component_id, index, offset, balance, difference in shown_candidates:
+            if component_id == -1:
+                location = tr(self.language, "bank_memory_location", address=f"0x{index:X}")
+            else:
+                location = tr(
+                    self.language,
+                    "bank_component_location",
+                    component=component_id,
+                    index=index,
+                    offset=f"0x{offset:X}",
+                )
+            options.append(
+                f"{location}  ·  ${balance:,}  ·  Δ ${difference:,}"
+            )
+        selection, accepted = QInputDialog.getItem(
+            self,
+            tr(self.language, "bank_candidates_title"),
+            tr(
+                self.language,
+                "bank_candidates_prompt",
+                count=len(candidates),
+                expected=f"${expected_balance:,}",
+            ),
+            options,
+            0,
+            False,
+        )
+        if accepted:
+            selected_index = options.index(selection)
+            candidate = shown_candidates[selected_index]
+            self.bank_pointer_selected.emit(
+                (expected_balance, candidate, len(candidates))
+            )
 
     @Slot(int, float)
     def set_wanted_state(self, level: int, pursuit_started_at: float) -> None:

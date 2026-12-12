@@ -3,6 +3,7 @@
   "language": "en",
   "presence_name": "Grand Theft Auto VI",
   "show_console_profile": false,
+  "show_bank_balance_in_discord": true,
   "discord_image_url": "https://cdn.discordapp.com/app-icons/1580394665830776874/b41eb02dfb374badb2262f51ffe0a9a9.png?size=256",
   "discord_asset_key": "",
   "discord_asset_text": "Grand Theft Auto VI",
