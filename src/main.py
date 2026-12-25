@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from discord_presence import DiscordPresenceClient
 from i18n import DEFAULT_LANGUAGE, normalize_language
-from vodka_detector import VodkaDetector
+from larp_detector import LarpDetector
 from window import MainWindow, PresenceWorker
 
 
@@ -97,7 +97,7 @@ def main() -> int:
         return 1
 
     app = QApplication(sys.argv)
-    app.setApplicationName("GTA VI Vodka Rich Presence")
+    app.setApplicationName("GTA VI LARP Rich Presence")
     app.setQuitOnLastWindowClosed(False)
 
     app_icon = QIcon(str(RESOURCE_DIR / "assets" / "powersquad.ico"))
@@ -106,10 +106,7 @@ def main() -> int:
         RESOURCE_DIR / "assets" / "powersquad-logo.png", config, _write_config
     )
     window.setWindowIcon(app_icon)
-    detector = VodkaDetector(
-        configured_root=config.get("vodka_directory", ""),
-        launcher_log=config.get("launcher_log", ""),
-    )
+    detector = LarpDetector(configured_root=config.get("larp_directory", ""))
     presence = DiscordPresenceClient(config.get("client_id", ""))
     worker = PresenceWorker(
         detector=detector,

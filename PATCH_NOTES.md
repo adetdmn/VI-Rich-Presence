@@ -1,3 +1,49 @@
+# Patch notes — v1.5.2
+
+## English
+
+- Resolves duplicate Game Master PE matches by checking the live player structures in each candidate image. Prefers the validated Larp image when multiple candidates contain valid data.
+- Keeps the memory reader read-only and refuses to publish values unless the player structures validate.
+
+## Español (España)
+
+- Resuelve las coincidencias PE duplicadas de Game Master validando las estructuras activas del jugador en cada imagen. Si varias contienen datos válidos, prioriza la imagen de Larp.
+- Mantiene la lectura de memoria en modo solo lectura y no publica valores si las estructuras del jugador no pasan la validación.
+
+---
+
+# Patch notes — v1.5.1
+
+## English
+
+- Added diagnostics for the Game Master image lookup. If the title image cannot be found, the log now reports loaded PE modules, their timestamps, and image sizes so the memory reader can be adapted to Larp's runtime without guessing addresses.
+- The reader now checks loaded modules directly before scanning other committed memory regions.
+
+## Español (España)
+
+- Añadido diagnóstico para localizar la imagen de Game Master. Si no aparece, el registro muestra los módulos PE cargados, sus marcas de tiempo y tamaños para adaptar la lectura a Larp sin adivinar direcciones.
+- El lector comprueba primero los módulos cargados y después escanea las demás regiones de memoria confirmadas.
+
+---
+
+# Patch notes — v1.5.0
+
+## English
+
+- Switched automatic game detection from VODKA to Larp More Better. The monitor follows the running `larp.exe` or `larp-znver5.exe` process and reads the installed launcher/runtime version from `bin/version.json`.
+- Reads live FPS from Larp's `logs/play.log.err` and the frame generation multiplier from `lmb.toml`.
+- Updated the Discord tooltip, app status and interface branding to show LARP.
+- Kept the existing bank, wanted level, pause and character readers unchanged.
+
+## Español (España)
+
+- Cambiado el detector automático de VODKA a Larp More Better. El monitor sigue el proceso activo `larp.exe` o `larp-znver5.exe` y lee la versión instalada desde `bin/version.json`.
+- Lee los FPS en vivo de `logs/play.log.err` y el multiplicador de generación de frames de `lmb.toml`.
+- Actualizados el texto emergente de Discord, el estado y la marca de la interfaz para mostrar LARP.
+- Se mantienen sin cambios los lectores del saldo, las estrellas, la pausa y el personaje.
+
+---
+
 # Patch notes — v1.4.13
 
 ## English

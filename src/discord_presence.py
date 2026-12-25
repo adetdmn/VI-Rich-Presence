@@ -111,7 +111,7 @@ class DiscordPresenceClient:
             payload["start"] = int(session_started_at)
         asset_key = str(config.get("discord_asset_key", "")).strip()
         asset_text = str(config.get("discord_asset_text", "Grand Theft Auto VI")).strip()
-        version_text = f"VODKA {version}"
+        version_text = f"LARP {version}"
         if console_profile:
             version_text = f"{version_text} · {console_profile}"
         asset_text = f"{asset_text} · {version_text}"

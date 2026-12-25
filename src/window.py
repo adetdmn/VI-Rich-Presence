@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 from discord_presence import compact_money
 from game_state_reader import GameStateReader, MAX_BANK_BALANCE, pursuit_minutes
 from i18n import LANGUAGES, tr
-from vodka_telemetry import VodkaTelemetryReader
+from larp_telemetry import LarpTelemetryReader
 
 
 APP_TITLE = "Grand Theft Auto VI"
@@ -51,7 +51,7 @@ class PresenceWorker(QObject):
         self.detector = detector
         self.presence = presence
         self.game_state_reader = game_state_reader or GameStateReader()
-        self.telemetry_reader = VodkaTelemetryReader(config.get("launcher_log", ""))
+        self.telemetry_reader = LarpTelemetryReader()
         self.config = config
         self.poll_seconds = max(2, int(poll_seconds))
         self.timer: QTimer | None = None
@@ -106,7 +106,7 @@ class PresenceWorker(QObject):
             self.last_game_paused = None
             self.was_active = False
             self.presence_state.emit(
-                False, tr(self.config.get("language"), "vodka_not_detected"), 0.0
+                False, tr(self.config.get("language"), "larp_not_detected"), 0.0
             )
             self.showing_state.emit("", "in_game", "", 0.0, -1, "")
             self.wanted_state.emit(-1, 0.0)
@@ -117,7 +117,7 @@ class PresenceWorker(QObject):
             self.session_key = key
             self.session_started_at = session.started_at or time.time()
             self.log_message.emit(
-                tr(self.config.get("language"), "vodka_detected", pid=session.pid, root=session.root)
+                tr(self.config.get("language"), "larp_detected", pid=session.pid, root=session.root)
             )
             self.last_version = None
             self.last_profile = None
@@ -469,7 +469,7 @@ class MainWindow(QMainWindow):
         self._bank_candidates: list[tuple[int, int, int, int, int]] = []
         self._bank_candidates_expected: int | None = None
         self._bank_candidate_total = 0
-        self.active_detail_key = "waiting_vodka"
+        self.active_detail_key = "waiting_larp"
         self._shutdown_requested = False
         self.setWindowTitle(tr(self.language, "window_title"))
         self.setMinimumSize(570, 680)
@@ -509,7 +509,7 @@ class MainWindow(QMainWindow):
         titles = QVBoxLayout()
         title = QLabel(tr(self.language, "app_heading"))
         title.setFont(QFont("Segoe UI", 17, QFont.Bold))
-        subtitle = QLabel("POWERSQUAD  /  VODKA")
+        subtitle = QLabel("POWERSQUAD  /  LARP MORE BETTER")
         subtitle.setObjectName("accent")
         subtitle.setFont(QFont("Segoe UI", 9, QFont.Bold))
         titles.addWidget(title)
@@ -538,7 +538,7 @@ class MainWindow(QMainWindow):
         self.active_dot.setStyleSheet("color: #EF4444; font-size: 19px;")
         self.active_text = QLabel("OFF")
         self.active_text.setFont(QFont("Segoe UI", 11, QFont.Bold))
-        self.active_detail = QLabel(tr(self.language, "waiting_vodka"))
+        self.active_detail = QLabel(tr(self.language, "waiting_larp"))
         self.active_detail.setObjectName("muted")
         active_layout.addWidget(self.active_label)
         active_layout.addWidget(self.active_dot)
@@ -719,14 +719,14 @@ class MainWindow(QMainWindow):
                 (
                     key
                     for key in (
-                        "waiting_vodka",
-                        "vodka_not_detected",
+                        "waiting_larp",
+                        "larp_not_detected",
                         "configure_discord",
                         "discord_disconnected",
                     )
                     if tr(self.language, key) == detail
                 ),
-                "waiting_vodka",
+                "waiting_larp",
             )
         self.active_detail.setText(detail)
         if started_at and started_at != self.started_at:

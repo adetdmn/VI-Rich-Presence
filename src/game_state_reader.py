@@ -18,7 +18,7 @@ PAGE_NOACCESS = 0x01
 PAGE_GUARD = 0x100
 
 # Fingerprint and offsets recovered from the trainer's version check and
-# wanted-component lookup. The live reads below target Vodka's game image.
+# wanted-component lookup. The live reads below target the game's main image.
 GAME_PE_TIMESTAMP = 0x6AF783D4
 PLAYER_POINTER_RVA = 0xAB56E38
 PLAYER_COMPONENT_TYPE = 3
@@ -73,7 +73,7 @@ class MEMORY_BASIC_INFORMATION(ctypes.Structure):
 
 
 class GameStateReader:
-    """Reads wanted level and pause state from Game Master inside Vodka."""
+    """Reads wanted level and pause state from the active game process."""
 
     def __init__(self) -> None:
         self._image_cache: dict[int, tuple[int, int]] = {}
@@ -81,6 +81,8 @@ class GameStateReader:
         self._last_bank_balance: dict[int, int] = {}
         self._bank_candidate_state: dict[int, dict[tuple[int, int, int], tuple[int, int]]] = {}
         self._bank_warnings: dict[int, tuple[int, int]] = {}
+        self._last_image_scan_detail = ""
+        self._last_image_module_paths: dict[int, str] = {}
         local_appdata = Path(
             os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))
         )
@@ -155,9 +157,7 @@ class GameStateReader:
                     return None
                 self._last_scan_at[int(pid)] = now
                 candidates = self._find_game_image(process)
-                if len(candidates) != 1:
-                    return None
-                image = candidates[0]
+                image = self._resolve_game_image(process, int(pid), candidates)
                 self._image_cache[int(pid)] = image
 
             image_base, image_size = image
@@ -314,9 +314,7 @@ class GameStateReader:
             image = self._image_cache.get(int(pid))
             if image is None:
                 images = self._find_game_image(process)
-                if len(images) != 1:
-                    raise RuntimeError("No se pudo identificar una única imagen de Game Master.")
-                image = images[0]
+                image = self._resolve_game_image(process, int(pid), images)
                 self._image_cache[int(pid)] = image
             image_base, image_size = image
 
@@ -486,9 +484,7 @@ class GameStateReader:
                 image = self._image_cache.get(int(pid))
                 if image is None:
                     images = self._find_game_image(process)
-                    if len(images) != 1:
-                        raise RuntimeError("No se pudo identificar una única imagen de Game Master.")
-                    image = images[0]
+                    image = self._resolve_game_image(process, int(pid), images)
                     self._image_cache[int(pid)] = image
                 image_base, _image_size = image
                 component_info_base = self._read_u64(
@@ -693,7 +689,13 @@ class GameStateReader:
     def _find_game_image(self, process) -> list[tuple[int, int]]:
         assert self._kernel32 is not None
         candidates: list[tuple[int, int]] = []
+        module_rows = self._loaded_module_rows(process)
+        self._last_image_module_paths = {base: path for base, _size, _stamp, path in module_rows}
+        for base, image_size, timestamp, _path in module_rows:
+            if timestamp == GAME_PE_TIMESTAMP:
+                candidates.append((base, image_size))
         visited: set[int] = set()
+        pe_headers: list[tuple[int, int, int]] = []
         info = MEMORY_BASIC_INFORMATION()
         cursor = 0x10000
 
@@ -720,18 +722,126 @@ class GameStateReader:
             )
             if readable and allocation_base not in visited:
                 visited.add(allocation_base)
-                image_size = self._pe_image_size(process, allocation_base)
-                if image_size is not None:
-                    candidates.append((allocation_base, image_size))
+                pe_info = self._pe_image_info(process, allocation_base)
+                if pe_info is not None:
+                    timestamp, image_size = pe_info
+                    if len(pe_headers) < 12:
+                        pe_headers.append((allocation_base, timestamp, image_size))
+                    if timestamp == GAME_PE_TIMESTAMP and (allocation_base, image_size) not in candidates:
+                        candidates.append((allocation_base, image_size))
 
             next_cursor = base + region_size
             if next_cursor <= cursor:
                 break
             cursor = next_cursor
 
-        return candidates
+        module_details = [
+            f"{Path(path).name}@0x{base:X}[PE=0x{timestamp:08X},size=0x{size:X}]"
+            for base, size, timestamp, path in module_rows
+        ]
+        module_details.sort(
+            key=lambda item: 0 if re.search(r"larp|game|master|image", item, re.IGNORECASE) else 1
+        )
+        scan_details = [
+            f"0x{base:X}[PE=0x{timestamp:08X},size=0x{size:X}]"
+            for base, timestamp, size in pe_headers
+        ]
+        self._last_image_scan_detail = "; ".join((module_details or scan_details)[:18]) or "no PE headers found"
+        return list(dict.fromkeys(candidates))
 
-    def _pe_image_size(self, process, base: int) -> int | None:
+    def _resolve_game_image(
+        self, process, pid: int, candidates: list[tuple[int, int]]
+    ) -> tuple[int, int]:
+        if not candidates:
+            raise RuntimeError(self._game_image_error(0))
+        if len(candidates) == 1:
+            return candidates[0]
+
+        valid: list[tuple[int, int]] = []
+        failures: list[str] = []
+        for base, image_size in candidates:
+            try:
+                self._read_player_wanted(process, base, image_size, pid)
+                valid.append((base, image_size))
+            except (OSError, RuntimeError, ValueError, struct.error, ctypes.ArgumentError) as exc:
+                failures.append(f"0x{base:X}: {exc}")
+
+        if len(valid) == 1:
+            return valid[0]
+
+        larp_valid = [
+            image for image in valid
+            if "larp-image" in self._last_image_module_paths.get(image[0], "").casefold()
+        ]
+        if len(larp_valid) == 1:
+            return larp_valid[0]
+
+        if valid:
+            detail = ", ".join(f"0x{base:X}/0x{size:X}" for base, size in valid)
+            raise RuntimeError(
+                f"Varios módulos PE pasan la validación del jugador ({detail}); "
+                "no se eligió uno automáticamente."
+            )
+
+        failure_text = "; ".join(failures[:3]) or "sin detalle"
+        raise RuntimeError(
+            f"Ninguna de las {len(candidates)} imágenes PE contiene estructuras válidas "
+            f"del jugador: {failure_text}"
+        )
+
+    def _loaded_module_rows(self, process) -> list[tuple[int, int, int, str]]:
+        """List loaded modules so a loader with unusual allocation regions can be resolved."""
+        if not hasattr(ctypes, "WinDLL"):
+            return []
+        try:
+            psapi = ctypes.WinDLL("psapi", use_last_error=True)
+            enum_modules = psapi.EnumProcessModulesEx
+            enum_modules.argtypes = [
+                wintypes.HANDLE,
+                ctypes.POINTER(wintypes.HMODULE),
+                wintypes.DWORD,
+                ctypes.POINTER(wintypes.DWORD),
+                wintypes.DWORD,
+            ]
+            enum_modules.restype = wintypes.BOOL
+            get_module_name = psapi.GetModuleFileNameExW
+            get_module_name.argtypes = [
+                wintypes.HANDLE,
+                wintypes.HMODULE,
+                wintypes.LPWSTR,
+                wintypes.DWORD,
+            ]
+            get_module_name.restype = wintypes.DWORD
+
+            modules = (wintypes.HMODULE * 1024)()
+            needed = wintypes.DWORD()
+            if not enum_modules(process, modules, ctypes.sizeof(modules), ctypes.byref(needed), 0x03):
+                return []
+            count = min(int(needed.value // ctypes.sizeof(wintypes.HMODULE)), len(modules))
+            rows: list[tuple[int, int, int, str]] = []
+            for index in range(count):
+                module = modules[index]
+                base = int(module or 0)
+                if base < 0x10000:
+                    continue
+                name_buffer = ctypes.create_unicode_buffer(32768)
+                get_module_name(process, module, name_buffer, len(name_buffer))
+                path = name_buffer.value
+                pe_info = self._pe_image_info(process, base)
+                if pe_info is not None:
+                    timestamp, image_size = pe_info
+                    rows.append((base, image_size, timestamp, path))
+            return rows
+        except (AttributeError, OSError, TypeError, ValueError):
+            return []
+
+    def _game_image_error(self, count: int) -> str:
+        return (
+            f"No se encontró una única imagen Game Master con PE 0x{GAME_PE_TIMESTAMP:08X} "
+            f"(coincidencias: {count}). Cabeceras PE detectadas: {self._last_image_scan_detail}."
+        )
+
+    def _pe_image_info(self, process, base: int) -> tuple[int, int] | None:
         try:
             header = self._read_exact(process, base, 0x1000)
             if header[:2] != b"MZ":
@@ -747,9 +857,9 @@ class GameStateReader:
             image_size = struct.unpack_from("<I", header, pe_offset + 80)[0]
             if machine != 0x8664 or optional_magic != 0x20B:
                 return None
-            if timestamp != GAME_PE_TIMESTAMP or not 0x1000 < image_size < 0x40000000:
+            if not 0x1000 < image_size < 0x40000000:
                 return None
-            return image_size
+            return timestamp, image_size
         except (OSError, struct.error, ValueError):
             return None
 
