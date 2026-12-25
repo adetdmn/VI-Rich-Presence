@@ -1,3 +1,6 @@
+<img width="278" height="164" alt="image" src="https://github.com/user-attachments/assets/c0442f62-4e0f-4440-b2ab-611d6f4c171d" />
+
+
 # Rich Presence v1.5.2
 
 Windows companion app that monitors a game launched through Larp More Better and publishes selected game information as Discord Rich Presence. The interface supports English and Spanish (Spain); English is selected by default.
