@@ -1,4 +1,5 @@
-<img width="278" height="164" alt="image" src="https://github.com/user-attachments/assets/c0442f62-4e0f-4440-b2ab-611d6f4c171d" />
+<img width="278" height="164" alt="image" src="https://github.com/user-attachments/assets/c0442f62-4e0f-4440-b2ab-611d6f4c171d" /> <img width="284" height="172" alt="image" src="https://github.com/user-attachments/assets/cf855abc-e667-4f95-b0bb-2138de314184" />
+
 
 
 # Rich Presence v1.5.2
